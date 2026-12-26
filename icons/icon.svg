@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" rx="44" fill="#1b3fb8"/><g transform="translate(14 18) scale(.86)">
+<path d="M38 200c0-40 26-58 62-58s62 18 62 58z" fill="#7b4429"/><path d="M62 150c22 18 54 18 76 0l8 14c-14 14-30 18-46 18s-32-4-46-18z" fill="#e23b4e"/><path d="M96 176l-14 22 20-6 16 8-10-24z" fill="#c42b3e"/><g fill="#fff"><circle cx="76" cy="166" r="3"/><circle cx="92" cy="172" r="3"/><circle cx="110" cy="172" r="3"/><circle cx="126" cy="165" r="3"/></g>
+<path d="M52 62C28 62 16 44 20 22c10 16 24 20 42 24zM148 62c24 0 36-18 32-40-10 16-24 20-42 24z" fill="#fff1d6"/><path d="M20 22c1 8 5 13 10 17l-7 9c-4-8-5-17-3-26zM180 22c-1 8-5 13-10 17l7 9c4-8 5-17 3-26z" fill="#3b2a26"/>
+<path d="M46 76C26 66 12 74 10 86c14 10 28 8 40 2zM154 76c20-10 34-2 36 10-14 10-28 8-40 2z" fill="#7b4429"/><path d="M42 80c-12-4-20-1-24 5 9 4 18 3 26-1zM158 80c12-4 20-1 24 5-9 4-18 3-26-1z" fill="#f0a58c"/>
+<path d="M100 34c36 0 54 22 54 54 0 36-20 66-54 66S46 124 46 88c0-32 18-54 54-54z" fill="#8f5233"/><path d="M78 42c4-16 14-20 22-20s20 4 24 20c-8-4-12-4-16 4-4-6-10-6-14 0-4-8-8-8-16-4z" fill="#4a2a1c"/>
+<g><ellipse cx="77" cy="85" rx="11" ry="13" fill="#fff"/><ellipse cx="123" cy="85" rx="11" ry="13" fill="#fff"/><circle cx="79" cy="87" r="7" fill="#2a1812"/><circle cx="121" cy="87" r="7" fill="#2a1812"/><circle cx="82" cy="83" r="2.500" fill="#fff"/><circle cx="124" cy="83" r="2.500" fill="#fff"/></g>
+<path d="M64 68c6-5 14-6 20-3M136 68c-6-5-14-6-20-3" fill="none" stroke="#4a2a1c" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="100" cy="124" rx="39" ry="28" fill="#f7d3b5"/><ellipse cx="85" cy="116" rx="5" ry="6.500" fill="#7b4429"/><ellipse cx="115" cy="116" rx="5" ry="6.500" fill="#7b4429"/><path d="M90 122c0 14 20 14 20 0" fill="none" stroke="#ffc13d" stroke-width="4.500" stroke-linecap="round"/>
+<path d="M80 137c10 11 30 11 40 0" fill="none" stroke="#7b4429" stroke-width="4" stroke-linecap="round"/>
+<circle cx="60" cy="108" r="8" fill="#e8795f" opacity=".5"/><circle cx="140" cy="108" r="8" fill="#e8795f" opacity=".5"/></g></svg>
