@@ -2,13 +2,14 @@ import { LEVELS, UNITS, LESSONS, byId, itemByKey, real, unitItems } from './cour
 import { LETTERS, READING, SOUNDS } from './extras.js';
 import { translit } from './translit.js';
 import { torito, tiles, ic } from './art.js';
+import { SHOP, shopItem, MAX_SHIELDS, settle, streakOf, buy, blocked } from './shop.js';
 
 /* ---------- מצב שמור ---------- */
 const KEY = 'dale.v1';
-const DEF = { set: { g: 'm', v: 'es', tr: 'stage', goal: 20, ch: 'norm', fs: 1, theme: 'auto', rate: 1, mic: true, auto: false }, done: {}, srs: {}, days: {}, xtra: {}, cursor: 0, name: '', friends: [], welcomed: false };
+const DEF = { set: { g: 'm', v: 'es', tr: 'stage', goal: 20, ch: 'norm', fs: 1, theme: 'auto', rate: 1, mic: true, auto: false }, done: {}, srs: {}, days: {}, xtra: {}, cursor: 0, name: '', friends: [], welcomed: false, pts: 0, shields: 0, boost: 0, own: {}, wear: {}, skin: '', broke: null };
 let S = load();
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)) || {}; return { ...structuredClone(DEF), ...d, set: { ...DEF.set, ...d.set } }; }
+  try { const d = JSON.parse(localStorage.getItem(KEY)) || {}; const s = { ...structuredClone(DEF), ...d, set: { ...DEF.set, ...d.set } }; if (d.pts == null) s.pts = Object.values(s.days).reduce((a, x) => a + (x.xp || 0), 0); /* מי שלמד לפני החנות מקבל את מה שצבר */ for (const k of ['pts', 'shields', 'boost']) s[k] = Math.max(0, Math.floor(+s[k]) || 0); return s; }
   catch { return structuredClone(DEF); }
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('אין מקום לשמור את ההתקדמות בדפדפן הזה'); } };
@@ -67,7 +68,10 @@ const playBtn = (t, cls = '', alt = 0, rate = 1) => `<button class="play ${cls}"
 /* ---------- התקדמות ---------- */
 const day = k => S.days[k] || { xp: 0, sec: 0, n: 0, ok: 0, bad: 0 };
 const today = () => (S.days[dkey()] ||= { xp: 0, sec: 0, n: 0, ok: 0, bad: 0 });
-function streak() { let n = 0, o = day(dkey()).xp ? 0 : -1; while (day(dkey(o)).xp) { n++; o--; } return n; }
+const streak = () => streakOf(S.days, dkey);
+const bull = m => torito(m, S.wear);
+// בודק אם עבר יום בלי תרגול ואם מגן מכסה אותו
+function sweep() { const n = settle(S, dkey); save(); if (n) toast(n === 1 ? 'מגן אחד נוצל והרצף שלך נשמר' : `${n} מגנים נוצלו והרצף שלך נשמר`); }
 const nextLesson = () => LESSONS.slice(S.cursor).find(l => !S.done[l.id]) || LESSONS.find(l => !S.done[l.id]);
 const GAP = [0, 1, 3, 7, 16, 35];
 function learn(key, ok, review) {
@@ -156,14 +160,14 @@ function goalInfo() {
 const V = {
   learn() {
     const l = nextLesson(), st = streak(), wd = new Date().getDay(), D = due(), g = goalInfo();
-    const week = 'אבגדהוש'.split('').map((c, i) => { const p = Math.min(100, 100 * day(dkey(i - wd)).xp / S.set.goal); return `<div class="${i === wd ? 'now' : ''}">${c}<span class="ring ${p >= 100 && i <= wd ? 'full' : ''}" style="--p:${i <= wd ? p : 0}"></span></div>`; }).join('');
+    const week = 'אבגדהוש'.split('').map((c, i) => { const p = Math.min(100, 100 * day(dkey(i - wd)).xp / S.set.goal); if (i < wd && !p && day(dkey(i - wd)).sh) return `<div>${c}<span class="ring sh">${ic.shield}</span></div>`; return `<div class="${i === wd ? 'now' : ''}">${c}<span class="ring ${p >= 100 && i <= wd ? 'full' : ''}" style="--p:${i <= wd ? p : 0}"></span></div>`; }).join('');
     const show = l && (l.kind === 'lesson' ? l.sents[0] || l.words[0] : real(l.unit)[0].sents[0]);
-    return `<div class="row sp"><h1 style="font-size:31px">${greet()}${S.name ? ', ' + esc(S.name) : ''}</h1><span class="row b" style="gap:5px;white-space:nowrap" aria-label="רצף: ${st} ימים"><span style="color:#d9700c;display:flex">${ic.fire}</span>${st === 1 ? 'יום אחד' : st + ' ימים'}</span></div>
+    return `<div class="row sp"><h1 style="font-size:31px">${greet()}${S.name ? ', ' + esc(S.name) : ''}</h1><span class="row" style="gap:6px;flex:none"><span class="chip" role="img" aria-label="רצף: ${st} ימים"><span style="color:#d9700c;display:flex">${ic.fire}</span>${st}</span><button class="chip" data-go="shop" aria-label="החנות. יש לך ${S.pts} נקודות">${ic.coin}${S.pts}</button></span></div>
     <div class="week" role="img" aria-label="היעד היומי: ${day(dkey()).xp} מתוך ${S.set.goal} נקודות">${week}</div>
     ${l ? `<section class="hero">${tiles}<div class="sm">${S.done[LESSONS[0].id] ? 'השיעור הבא' : 'השיעור הראשון'} · יחידה ${l.unit.n} · ${l.kind === 'lesson' ? '6 דק׳' : '4 דק׳'}</div><h2>${esc(l.title)}</h2>
       <div class="sm">${l.kind === 'lesson' ? 'אחרי השיעור תדע להגיד'.replace('תדע', S.set.g === 'f' ? 'תדעי' : 'תדע') : 'זוכרים איך אומרים?'}</div>
       <div class="row" style="margin:4px 0"><span class="es">${es(sp(show))}</span>${playBtn(sp(show))}</div><div class="sm">${tr(sp(show))} · ${esc(he(show))}</div>
-      <div style="height:34px"></div><button class="btn w" data-start="${l.id}">יאללה, מתחילים</button><span class="bull">${torito()}</span></section>` : `<section class="hero">${tiles}<h2>סיימת את כל המסלול!</h2><p>נשאר רק להמשיך לחזור ולדבר.</p><span class="bull">${torito('joy')}</span></section>`}
+      <div style="height:34px"></div><button class="btn w" data-start="${l.id}">יאללה, מתחילים</button><span class="bull">${bull()}</span></section>` : `<section class="hero">${tiles}<h2>סיימת את כל המסלול!</h2><p>נשאר רק להמשיך לחזור ולדבר.</p><span class="bull">${bull('joy')}</span></section>`}
     ${g ? `<button class="goal" data-unit="${g.u.id}"><span class="row sp sm b"><span>היעד הבא בדיבור · ${g.u.level}</span><span>${g.left === 1 ? 'עוד שיעור אחד' : `עוד ${g.left} שיעורים`}</span></span><span class="fr" style="font-size:21px;display:block;margin-top:4px">${esc(g.u.goal)}</span><span class="bar" style="display:block"><i style="width:${g.pc}%"></i></span></button>` : ''}
     <section class="sec"><h3>חזרה</h3>${D.length ? `<div class="box row sp"><div><div class="b">${D.length === 1 ? 'מילה אחת מחכה' : D.length + ' פריטים מחכים'} לחזרה</div><div class="mut sm">חזרה קצרה בדיוק לפני ששוכחים</div></div><button class="btn auto" data-do="review">לחזרה</button></div>` : Object.keys(S.srs).length ? `<div class="box row sp"><div class="mut">הכול טרי להיום. אפשר גם לתרגל סתם ככה.</div><button class="pill" style="background:var(--card)" data-do="practice">תרגול</button></div>` : `<div class="box mut">עוד אין מה לתרגל. אחרי השיעור הראשון נתחיל לחזור על מה שלמדת.</div>`}</section>
     <section class="sec"><h3>להישמע ספרדי</h3><div class="list"><button data-go="reading"><span class="b">קריאה</span><span class="mut">${READING.filter(r => S.xtra[r.id]).length} מתוך ${READING.length} ‹</span></button><button data-go="sounds"><span class="b">צלילים</span><span class="mut">${SOUNDS.filter(r => S.xtra[r.id]).length} מתוך ${SOUNDS.length} ‹</span></button></div></section>`;
@@ -190,11 +194,22 @@ const V = {
   me() {
     const dn = Object.keys(S.done).length, wk = wordsKnown(), nx = nextLesson(), lv = nx?.unit.level || 'B2', LL = LESSONS.filter(l => l.unit.level === lv), pc = Math.round(100 * LL.filter(l => S.done[l.id]).length / LL.length);
     const wd = new Date().getDay(), start = -(14 * 7 + wd), heat = Array.from({ length: 105 }, (_, i) => { const o = start + i; if (o > 0) return '<i class="z"></i>'; const x = day(dkey(o)).xp; return `<i class="${x >= S.set.goal ? 'f' : x ? 'a' : ''}"></i>`; }).join(''), act = Object.values(S.days).filter(d => d.xp).length;
-    return `<div class="row" style="justify-content:flex-end;margin-bottom:-44px"><button class="x" data-go="settings" aria-label="הגדרות">${ic.gear}</button></div><div class="arch">${torito()}</div><h1 style="text-align:center">${esc(S.name || (S.set.g === 'f' ? 'לומדת' : 'לומד'))}</h1>
+    return `<div class="row" style="justify-content:flex-end;margin-bottom:-44px"><button class="x" data-go="settings" aria-label="הגדרות">${ic.gear}</button></div><div class="arch">${bull()}</div><h1 style="text-align:center">${esc(S.name || (S.set.g === 'f' ? 'לומדת' : 'לומד'))}</h1>
     <div class="row sp sm b" style="margin-top:20px"><span><bdi>${lv}</bdi> · ${LEVELS.find(x => x.id === lv).name}</span><span>${pc}%</span></div><div class="bar" style="color:var(--brand);margin:6px 0 16px"><i style="width:${pc}%"></i></div>
     <div class="stats"><div><b>${wk}</b><span class="mut sm">מילים</span></div><div><b>${dn}</b><span class="mut sm">שיעורים</span></div><div><b>${streak()}</b><span class="mut sm">ימים ברצף</span></div></div>
     <section class="sec"><div class="row sp"><h3 style="font-size:19px">15 השבועות האחרונים</h3><span class="mut sm">${act} ימי תרגול</span></div><div class="heat" role="img" aria-label="${act} ימי תרגול">${heat}</div></section>
-    <div class="list sec"><button data-go="report"><span><span class="b">השבוע שלי</span><br><span class="mut sm">זמן, דיוק והמילים הקשות</span></span>‹</button><button data-go="voice"><span><span class="b">הקול שלי</span><br><span class="mut sm">ההקלטות שלך מהשיעורים</span></span>‹</button><button data-go="settings"><span class="b">הגדרות</span>‹</button></div>`;
+    <div class="list sec"><button data-go="shop"><span><span class="b">החנות</span><br><span class="mut sm">מגני רצף, תלבושות וצבעים</span></span><span class="row b" style="gap:6px"><span class="coin">${ic.coin}</span>${S.pts} ‹</span></button><button data-go="report"><span><span class="b">השבוע שלי</span><br><span class="mut sm">זמן, דיוק והמילים הקשות</span></span>‹</button><button data-go="voice"><span><span class="b">הקול שלי</span><br><span class="mut sm">ההקלטות שלך מהשיעורים</span></span>‹</button><button data-go="settings"><span class="b">הגדרות</span>‹</button></div>`;
+  },
+  shop() {
+    const why = it => blocked(S, it, dkey), price = it => `<span class="price">${ic.coin}${it.cost}</span>`;
+    const btn = it => { const w = why(it), on = it.kind === 'skin' ? S.skin === it.id : S.wear[it.slot] === it.id; return w === 'own' ? `<button class="buy ${on ? 'on' : ''}" data-wear="${it.id}" aria-label="${on ? 'להסיר' : 'להשתמש'}: ${it.t}">${on ? 'להסיר' : it.kind === 'skin' ? 'להשתמש' : 'להלביש'}</button>` : `<button class="buy" data-buy="${it.id}" aria-label="לקנות: ${it.t}, ${it.cost} נקודות" ${w ? 'disabled' : ''}>${w || 'לקנות'}</button>`; };
+    const has = { shield: S.shields ? `יש לך ${S.shields} מתוך ${MAX_SHIELDS}` : '', boost: S.boost ? S.boost === 1 ? 'נשאר שיעור אחד' : `נשארו ${S.boost} שיעורים` : '', repair: '' };
+    const card = it => `<div class="it"><div class="pic" ${it.c ? `style="background:${it.c}"` : ''}>${torito('hi', it.kind === 'wear' ? { [it.slot]: it.id } : {})}</div><div class="b">${it.t}</div>${S.own[it.id] ? '<span class="mut sm">שלך</span>' : price(it)}${btn(it)}</div>`;
+    return back('החנות', 'learn') + `<section class="purse">${tiles}<div><div class="sm">הנקודות שלך</div><b class="fr">${S.pts}</b><div class="sm">כל שיעור נותן בערך 20 נקודות</div></div>${bull('joy')}</section>
+    <section class="sec"><h3>עזרה לרצף ולנקודות</h3><div class="list">${SHOP.filter(i => i.kind === 'use').map(it => `<div class="pw"><span class="pi">${ic[it.id === 'repair' ? 'fire' : it.id]}</span><span class="g"><span class="b">${it.t}</span><br><span class="mut sm">${it.d}</span>${has[it.id] ? `<br><span class="sm b" style="color:var(--good)">${has[it.id]}</span>` : ''}</span><span class="pb">${price(it)}${btn(it)}</span></div>`).join('')}</div></section>
+    <section class="sec"><h3>תלבושות לטוריטו</h3><div class="shop">${SHOP.filter(i => i.kind === 'wear').map(card).join('')}</div></section>
+    <section class="sec"><h3>צבעים לאתר</h3><div class="shop">${SHOP.filter(i => i.kind === 'skin').map(card).join('')}</div></section>
+    <p class="mut sm" style="margin-top:16px">קונים רק עם נקודות מהלימוד. אין כאן כסף אמיתי.</p>`;
   },
   report() {
     const wd = new Date().getDay(), ds = Array.from({ length: 7 }, (_, i) => i > wd ? day('') : day(dkey(i - wd))), mx = Math.max(S.set.goal, ...ds.map(d => d.xp)), sum = k => ds.reduce((a, d) => a + (d[k] || 0), 0), ok = sum('ok'), al = ok + sum('bad');
@@ -236,12 +251,13 @@ function render() {
   const h = location.hash.slice(2) || 'learn';
   if (h.startsWith('friend/')) { addFriend(h.slice(7)); history.replaceState(null, '', '#/friends'); return render(); }
   const r = V[h] ? h : 'learn', same = r === route; route = r;
-  const tab = { report: 'me', voice: 'me', settings: 'me', reading: 'learn', sounds: 'learn' }[r] || r;
+  const tab = { report: 'me', voice: 'me', settings: 'me', shop: 'learn', reading: 'learn', sounds: 'learn' }[r] || r;
   $('#app').innerHTML = V[r]() + nav(tab);
   document.title = (TABS.find(t => t[0] === tab)?.[1] || '') + ' · דאלה';
   if (!same) { scrollTo(0, 0); if (r === 'path') { const n = $('.ls.next'); n && n.scrollIntoView({ block: 'center' }); } }
 }
-function theme() { const t = S.set.theme; document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t; document.documentElement.style.setProperty('--fs', S.set.fs); }
+const redraw = () => { const y = scrollY; render(); scrollTo(0, y); };
+function theme() { const t = S.set.theme; document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t; document.documentElement.style.setProperty('--fs', S.set.fs); document.documentElement.dataset.skin = S.own[S.skin] ? S.skin : ''; }
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', theme);
 
 let tT; function toast(t) { $('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); clearTimeout(tT); tT = setTimeout(() => d.remove(), 4200); }
@@ -268,7 +284,7 @@ async function share() {
 function exportData() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `dale-${dkey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 function importData() {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => {
-    try { const d = JSON.parse(await i.files[0].text()); if (typeof d !== 'object' || !d.set || !d.srs || !d.done || !d.days) throw 0; ask('לטעון את הגיבוי?', 'ההתקדמות שיש עכשיו בדפדפן הזה תוחלף במה שבקובץ.', 'לטעון', () => { localStorage.setItem(KEY, JSON.stringify(d)); S = load(); theme(); render(); toast('הגיבוי נטען'); }); }
+    try { const d = JSON.parse(await i.files[0].text()); if (typeof d !== 'object' || !d.set || !d.srs || !d.done || !d.days) throw 0; ask('לטעון את הגיבוי?', 'ההתקדמות שיש עכשיו בדפדפן הזה תוחלף במה שבקובץ.', 'לטעון', () => { localStorage.setItem(KEY, JSON.stringify(d)); S = load(); theme(); sweep(); render(); toast('הגיבוי נטען'); }); }
     catch { toast('זה לא קובץ גיבוי של דאלה'); }
   }; i.click();
 }
@@ -427,12 +443,14 @@ function listen(SR, t, s, M) {
 
 /* סיום */
 function finish() {
+  sweep();
   const p = P, tot = p.ok + p.bad, acc = tot ? Math.round(100 * p.ok / tot) : 100, l = p.lesson, sec = Math.min(1800, Math.round((Date.now() - p.t) / 1000)), first = l && !S.done[l.id];
   const pass = p.mode !== 'exam' || acc >= 70, xp = pass ? Math.round((l ? 15 : 8) + p.ok / 3) : 5, d = today(), was = d.xp >= S.set.goal;
+  const x2 = pass && l && S.boost > 0, got = x2 ? xp * 2 : xp; S.pts += got; if (x2) S.boost--;
   d.xp += xp; d.sec += sec; d.n++; if (pass && l) { S.done[l.id] = { t: dkey(), a: acc }; if (first) S.cursor = Math.max(S.cursor, LESSONS.indexOf(l)); } if (pass && p.xid) S.xtra[p.xid] = 1; save();
   const nx = nextLesson(), st = streak(), uDone = l && pass && first && l.unit.lessons.every(x => S.done[x.id]);
-  body(`<div class="end">${torito(pass ? 'joy' : 'hm')}<h2>${pass ? uDone ? 'יחידה שלמה הושלמה!' : p.title || 'השיעור הושלם!' : 'עוד סיבוב אחד'}</h2><p class="mut">${pass ? uDone ? 'עכשיו אפשר: ' + esc(l.unit.goal) : was || d.xp < S.set.goal ? 'צעד קטן, ספרדית גדולה.' : 'היעד היומי הושג!' : `צריך 70% כדי לעבור, והיו ${acc}%. שווה לחזור על היחידה ולנסות שוב.`}</p>
-    <div class="stats" style="margin-top:24px"><div><b>+${xp}</b><span class="mut sm">נקודות</span></div><div><b>${acc}%</b><span class="mut sm">דיוק</span></div><div><b>${st}</b><span class="mut sm">ימים ברצף</span></div></div>
+  body(`<div class="end">${bull(pass ? 'joy' : 'hm')}<h2>${pass ? uDone ? 'יחידה שלמה הושלמה!' : p.title || 'השיעור הושלם!' : 'עוד סיבוב אחד'}</h2><p class="mut">${pass ? uDone ? 'עכשיו אפשר: ' + esc(l.unit.goal) : was || d.xp < S.set.goal ? 'צעד קטן, ספרדית גדולה.' : 'היעד היומי הושג!' : `צריך 70% כדי לעבור, והיו ${acc}%. שווה לחזור על היחידה ולנסות שוב.`}</p>
+    <div class="stats" style="margin-top:24px"><div><b>+${got}</b><span class="mut sm">${x2 ? 'נקודות, כפול 2' : 'נקודות'}</span></div><div><b>${acc}%</b><span class="mut sm">דיוק</span></div><div><b>${st}</b><span class="mut sm">ימים ברצף</span></div></div>
     ${l?.words && pass ? `<div class="list" style="margin-top:18px;text-align:right">${l.sents.slice(0, 2).map(x => `<div><span>${es(sp(x))}<br><span class="mut sm">${esc(he(x))}</span></span>${playBtn(sp(x))}</div>`).join('')}</div>` : ''}</div>`);
   foot(`<div class="col">${!pass ? `<button class="btn" data-again="${l.id}">לנסות שוב</button>` : l && nx ? `<button class="btn" data-again="${nx.id}">לשיעור הבא: ${esc(nx.title)}</button>` : ''}<button class="btn sec" data-do="endrun">סיימתי להיום</button></div>`);
   P.over = true; if (pass) { blip(true); for (let i = 0; i < 46; i++) { const c = document.createElement('i'); c.className = 'conf'; c.style.cssText = `left:${Math.random() * 100}vw;background:${rnd([...COL, '#ffb547'])};animation-delay:${Math.random() * .7}s`; document.body.append(c); setTimeout(() => c.remove(), 3300); } }
@@ -463,7 +481,7 @@ const ACT = {
   peek: () => { const t = sp(P.s.it); $('#peek').innerHTML = `${es(t)} · ${tr(t)}`; }, said: () => P.s.said(), skip: () => next(), reveal: () => P.s.reveal(), ryes: () => P.s.rate(true), rno: () => P.s.rate(false),
   lasttip: () => sheet(`<div class="tipc"><h2>${esc(P.tip.title)}</h2>${tipHtml(P.tip)}</div><button class="btn" data-do="close">חזרה לתרגיל</button>`), close: closeSheet,
   review: () => startReview(due()), practice: () => startReview(shuf(Object.keys(S.srs).filter(k => itemByKey[k])).sort((a, b) => S.srs[a].b - S.srs[b].b)), hard: () => startReview(Object.keys(S.srs).filter(k => S.srs[k].w > 0 && itemByKey[k]).sort((a, b) => S.srs[b].w - S.srs[a].w)),
-  share, export: exportData, import: importData, reset: () => ask('למחוק את כל ההתקדמות?', 'השיעורים, המילים, הרצף וההקלטות יימחקו מהדפדפן הזה. אי אפשר לבטל. כדאי לשמור גיבוי קודם.', 'למחוק הכול', () => { localStorage.removeItem(KEY); indexedDB.deleteDatabase('dale-voice'); S = load(); S.welcomed = true; save(); theme(); go('learn'); }),
+  share, export: exportData, import: importData, reset: () => ask('למחוק את כל ההתקדמות?', 'השיעורים, המילים, הרצף, הנקודות, מה שקנית וההקלטות יימחקו מהדפדפן הזה. אי אפשר לבטל. כדאי לשמור גיבוי קודם.', 'למחוק הכול', () => { localStorage.removeItem(KEY); indexedDB.deleteDatabase('dale-voice'); S = load(); S.welcomed = true; save(); theme(); go('learn'); }),
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
@@ -478,10 +496,12 @@ document.addEventListener('click', e => {
   if (d.seg) { seg = d.seg; return render(); }
   if (d.op != null && P && !P.locked) { P.sel = +d.op; $$('#les .ops .op').forEach((o, i) => o.classList.toggle('sel', i === P.sel)); return checkBtn(false); }
   if (d.ins) { const I = $('#ti'); if (I.disabled) return; const p = I.selectionStart ?? I.value.length; I.setRangeText(d.ins, p, I.selectionEnd ?? p, 'end'); I.focus(); return I.oninput(); }
-  if (d.set) { S.set[d.set] = isNaN(d.v) ? d.v : +d.v; save(); theme(); const y = scrollY; render(); return scrollTo(0, y); }
+  if (d.set) { S.set[d.set] = isNaN(d.v) ? d.v : +d.v; save(); theme(); return redraw(); }
   if (d.sw) { S.set[d.sw] = !S.set[d.sw]; save(); return b.setAttribute('aria-checked', S.set[d.sw]); }
   if (d.read) return startReading(+d.read); if (d.sound) return startSounds(+d.sound);
   if (d.rec) return playRec(d.rec); if (d.delrec) return dbDo('readwrite', s => s.delete(d.delrec)).then(drawVoice);
+  if (d.buy) { const it = shopItem[d.buy]; return ask(`לקנות ${it.t}?`, `המחיר ${it.cost} נקודות. יישארו לך ${S.pts - it.cost}.`, 'לקנות', () => { if (!buy(S, it.id, dkey)) return; save(); theme(); redraw(); blip(true); toast({ shield: 'המגן מוכן. הוא יפעל לבד אם תפספס יום.'.replace('תפספס', S.set.g === 'f' ? 'תפספסי' : 'תפספס'), boost: 'שלושת השיעורים הבאים שווים כפול', repair: `הרצף חזר: ${streak()} ימים` }[it.id] || `${it.t}: שלך!`); }); }
+  if (d.wear) { const it = shopItem[d.wear]; if (!S.own[it.id]) return; if (it.kind === 'skin') S.skin = S.skin === it.id ? '' : it.id; else if (S.wear[it.slot] === it.id) delete S.wear[it.slot]; else S.wear[it.slot] = it.id; save(); theme(); return redraw(); }
   if (d.unfriend) { S.friends = S.friends.filter(f => f.n !== d.unfriend); save(); return render(); }
   if (d.letter) { const L = LETTERS[d.letter], ex = split(L[3]); say(L[1]); return sheet(`<div class="mid"><div class="bigw">${es(L[0].toUpperCase() + ' ' + L[0])}</div><div class="he">שם האות: ${es(L[1])}</div><p class="b">${L[2]}</p></div><div class="list" style="margin:18px 0">${ex.map(x => `<div><span>${es(x[0])} · ${tr(x[0])}<br><span class="mut sm">${x[1]}</span></span>${playBtn(x[0])}</div>`).join('')}</div><button class="btn" data-do="close">סגירה</button>`); }
   if (d.word) { const it = itemByKey[d.word], t = sp(it), sn = it.lesson.sents.filter(x => norm(sp(x)).split(' ').some(z => z === norm(t).split(' ').pop())).slice(0, 2), r = S.srs[it.key]; say(t); return sheet(`<div class="mid"><div class="bigw ${t.length > 12 ? 'long' : ''}">${es(t)}</div>${tr(t)}<div class="he">${esc(he(it))}</div><div class="ctl"><button class="pill" data-say="${esc(t)}" data-rate=".6">לאט</button>${playBtn(t, 'big')}</div></div>${sn.length ? `<div class="list" style="margin-top:20px">${sn.map(x => `<div><span>${es(sp(x))}<br><span class="mut sm">${esc(he(x))}</span></span>${playBtn(sp(x))}</div>`).join('')}</div>` : ''}<p class="mut sm" style="margin:16px 0">${it.lesson.unit.title} · ${r ? `חזרה הבאה: ${r.due <= dkey() ? 'היום' : r.due.split('-').reverse().slice(0, 2).join('/')}` : ''}</p><button class="btn" data-do="close">סגירה</button>`); }
@@ -497,10 +517,11 @@ addEventListener('hashchange', () => { if (!P) render(); });
 
 /* פתיחה */
 function welcome() {
-  sheet(`<div class="end"><div style="width:150px;margin:auto">${torito('joy')}</div><h2>${es('¡Hola!')} ברוכים הבאים לדאלה</h2><p class="mut">ספרדית מדוברת, שיעור של כמה דקות ביום. שתי שאלות ומתחילים.</p></div><div class="list" style="margin:18px 0"><div style="flex-wrap:wrap"><span class="b">איך לפנות אליך?</span><span class="opt" id="wg"><button data-w="g:m" aria-pressed="true">זכר</button><button data-w="g:f" aria-pressed="false">נקבה</button></span></div><div style="flex-wrap:wrap"><span class="b">איזו ספרדית?</span><span class="opt"><button data-w="v:es" aria-pressed="true">ספרד</button><button data-w="v:la" aria-pressed="false">אמריקה הלטינית</button></span></div></div><button class="btn" id="wgo">${es('¡Vamos!')}</button>`);
+  sheet(`<div class="end"><div style="width:150px;margin:auto">${bull('joy')}</div><h2>${es('¡Hola!')} ברוכים הבאים לדאלה</h2><p class="mut">ספרדית מדוברת, שיעור של כמה דקות ביום. שתי שאלות ומתחילים.</p></div><div class="list" style="margin:18px 0"><div style="flex-wrap:wrap"><span class="b">איך לפנות אליך?</span><span class="opt" id="wg"><button data-w="g:m" aria-pressed="true">זכר</button><button data-w="g:f" aria-pressed="false">נקבה</button></span></div><div style="flex-wrap:wrap"><span class="b">איזו ספרדית?</span><span class="opt"><button data-w="v:es" aria-pressed="true">ספרד</button><button data-w="v:la" aria-pressed="false">אמריקה הלטינית</button></span></div></div><button class="btn" id="wgo">${es('¡Vamos!')}</button>`);
   $$('[data-w]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.w.split(':'); S.set[k] = v; $$('[data-w]', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#wgo').onclick = () => { S.welcomed = true; save(); closeSheet(); render(); };
 }
-theme(); render(); if (!S.welcomed) welcome();
+theme(); sweep(); render(); if (!S.welcomed) welcome();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !P && !$('.shade')) { sweep(); redraw(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (location.hostname === 'localhost') window.__dale = { res, drop: () => { $('#les')?.replaceWith(); $$('.conf').forEach(c => c.replaceWith()); P = null; document.body.style.overflow = ''; }, run: () => P, S: () => S, startLesson, LESSONS, startReading, startSounds };
